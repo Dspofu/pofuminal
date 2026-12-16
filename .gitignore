@@ -1,7 +1,6 @@
 # Dependências e saídas de build
 node_modules/
-dist/*
-!dist/index.html
+dist/
 src-tauri/target/
 src-tauri/gen/
 

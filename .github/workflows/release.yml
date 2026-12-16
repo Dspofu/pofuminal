@@ -32,6 +32,7 @@ jobs:
       - name: Verificar
         run: |
           npm run check
+          npm run build
           cd src-tauri
           cargo test --locked
 

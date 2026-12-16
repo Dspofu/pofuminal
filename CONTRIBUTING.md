@@ -20,6 +20,7 @@ npm run app
 
 ```powershell
 npm run check
+npm run build   # o Rust precisa da interface compilada em dist/
 cd src-tauri; cargo test; cargo clippy
 ```
 
