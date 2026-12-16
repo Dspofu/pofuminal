@@ -1,0 +1,216 @@
+/* Identidade Pofu: grafite esverdeado, verde do ícone como destaque, superfícies sóbrias.
+   Transparência (Mica do Windows 11) só na barra lateral e nos cabeçalhos; o terminal é opaco. */
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #141713;
+  --sidebar: #10140f;
+  --sidebar-glass: rgba(16, 20, 15, 0.74);
+  --head-glass: rgba(23, 28, 21, 0.82);
+  --surface: #191e17;
+  --surface-2: #20261d;
+  --surface-3: #2a3225;
+  --border: #30382b;
+  --border-2: #46513e;
+  --text: #eef2e9;
+  --muted: #b3bca9;
+  --muted-2: #8f9b86;
+  --accent: #6a9f3d;
+  --accent-2: #a5d676;
+  --accent-soft: #232e1d;
+  --accent-soft-2: #304025;
+  --accent-line: #405332;
+  --primary: #98c86c;
+  --primary-hover: #b0df87;
+  --on-primary: #16220f;
+  --active: #222d1c;
+  --danger: #ef837c;
+  --danger-soft: #3a2521;
+  --danger-line: #71413a;
+  --warn: #eab859;
+  --info: #8bccff;
+  --term-bg: #121611;
+  --shadow: 0 16px 48px rgba(0, 0, 0, 0.4);
+  --backdrop: rgba(8, 10, 7, 0.55);
+  --grid-dot: rgba(165, 214, 118, 0.09);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f5f0;
+  --sidebar: #e8ece3;
+  --sidebar-glass: rgba(236, 240, 231, 0.72);
+  --head-glass: rgba(247, 249, 245, 0.85);
+  --surface: #ffffff;
+  --surface-2: #eef2ea;
+  --surface-3: #e2e8dc;
+  --border: #d8ded1;
+  --border-2: #bfc8b5;
+  --text: #1a2016;
+  --muted: #4c5744;
+  --muted-2: #6c7764;
+  --accent: #5a9132;
+  --accent-2: #3f7a1f;
+  --accent-soft: #e6efdd;
+  --accent-soft-2: #d9e8cb;
+  --accent-line: #b7cfa1;
+  --primary: #4f8a2c;
+  --primary-hover: #437a23;
+  --on-primary: #ffffff;
+  --active: #e1ebd6;
+  --danger: #c4413a;
+  --danger-soft: #fbe9e7;
+  --danger-line: #eab3ad;
+  --warn: #a86f00;
+  --info: #2d64b5;
+  --term-bg: #fbfcf9;
+  --shadow: 0 16px 40px rgba(30, 40, 20, 0.14);
+  --backdrop: rgba(30, 36, 26, 0.28);
+  --grid-dot: rgba(63, 122, 31, 0.12);
+}
+
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+/* Com Mica ligado o fundo da janela vem do sistema; cada região pinta o seu. */
+html.mica body { background: transparent; }
+
+button, input, textarea, select { font: inherit; color: inherit; }
+input, textarea, [contenteditable] { user-select: text; }
+/* O WebView2 põe um olho próprio nos campos de senha; o app já tem o seu. */
+input::-ms-reveal, input::-ms-clear { display: none; }
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
+::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+a { color: var(--accent-2); }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--border-2); }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+
+.mono { font-family: "Cascadia Mono", "Cascadia Code", "JetBrains Mono", Consolas, ui-monospace, monospace; }
+.muted { color: var(--muted-2); }
+.label {
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+
+/* ---------- botões ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border-2);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+.btn:hover:not(:disabled) { background: var(--surface-3); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 600; }
+.btn.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+.btn.soft { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text); }
+.btn.soft:hover:not(:disabled) { background: var(--accent-soft-2); border-color: var(--accent); }
+.btn.danger { background: var(--danger-soft); border-color: var(--danger-line); color: var(--danger); }
+.btn.danger:hover:not(:disabled) { filter: brightness(1.1); }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+.btn.ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.btn.sm { height: 26px; padding: 0 9px; font-size: 12px; border-radius: 7px; }
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-2);
+  cursor: pointer;
+  flex: none;
+}
+.icon-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.icon-btn.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-2); }
+.icon-btn.sm { width: 24px; height: 24px; border-radius: 6px; }
+.icon-btn:disabled { opacity: 0.4; cursor: default; }
+
+/* ---------- campos ---------- */
+.field { display: grid; gap: 5px; min-width: 0; }
+.field > span { font-size: 12px; color: var(--muted); }
+.field small { color: var(--muted-2); font-size: 11px; }
+.input, .select, .textarea {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  outline: none;
+}
+.textarea { height: auto; padding: 8px 10px; resize: vertical; line-height: 1.5; }
+.input:focus, .select:focus, .textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
+.input:focus-visible, .select:focus-visible, .textarea:focus-visible { outline: none; }
+.input::placeholder, .textarea::placeholder { color: var(--muted-2); }
+.select { padding-right: 6px; }
+
+.check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--muted); }
+.check input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+
+/* Interruptor */
+.switch { position: relative; width: 34px; height: 20px; flex: none; }
+.switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.switch span { position: absolute; inset: 0; border-radius: 20px; background: var(--surface-3); border: 1px solid var(--border-2); transition: background 0.15s; }
+.switch span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted-2); transition: transform 0.15s, background 0.15s; }
+.switch input:checked + span { background: var(--accent); border-color: var(--accent); }
+.switch input:checked + span::after { transform: translateX(14px); background: #fff; }
+.switch input:focus-visible + span { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+
+.segmented { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); }
+.segmented button { height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.segmented button.on { background: var(--accent-soft-2); color: var(--text); }
+
+.dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--muted-2); }
+.dot.ok { background: var(--accent-2); }
+.dot.busy { background: var(--warn); animation: pulse 1.2s ease-in-out infinite; }
+.dot.err { background: var(--danger); }
+.dot.off { background: var(--border-2); }
+@keyframes pulse { 50% { opacity: 0.35; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { animation: spin 0.9s linear infinite; }
+
+.kbd { font: 11px "Cascadia Mono", Consolas, monospace; padding: 1px 5px; border: 1px solid var(--border-2); border-bottom-width: 2px; border-radius: 5px; color: var(--muted); }
+
+.empty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  height: 100%;
+  color: var(--muted-2);
+  text-align: center;
+  padding: 24px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

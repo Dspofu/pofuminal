@@ -1,0 +1,17 @@
+# Dependências e saídas de build
+node_modules/
+dist/*
+!dist/index.html
+src-tauri/target/
+src-tauri/gen/
+
+# Editores e sistema
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log
+Thumbs.db
+.DS_Store
+
+# Configuração local de ferramentas
+.claude/

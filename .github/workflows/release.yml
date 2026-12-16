@@ -1,0 +1,46 @@
+# Compila o instalador do Windows quando uma tag v* é enviada
+# e o anexa a um rascunho de release no GitHub.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - run: npm ci
+
+      - name: Verificar
+        run: |
+          npm run check
+          cd src-tauri
+          cargo test --locked
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          releaseName: Pofuminal ${{ github.ref_name }}
+          releaseBody: Veja o CHANGELOG.md para o que mudou. Baixe o arquivo terminado em -setup.exe.
+          releaseDraft: true
+          prerelease: false
