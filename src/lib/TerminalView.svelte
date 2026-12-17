@@ -114,6 +114,8 @@
         e.preventDefault();
         return false;
       }
+      // Atalhos do app (Ctrl+Shift+D duplica, Ctrl+Shift+W fecha): o terminal não os consome.
+      if (e.ctrlKey && e.shiftKey && (k === "d" || k === "w")) return false;
       // Ctrl+V e Ctrl+Shift+V colam (padrão do Windows Terminal).
       if (e.ctrlKey && k === "v") {
         e.preventDefault();

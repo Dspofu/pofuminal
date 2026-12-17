@@ -2,18 +2,46 @@
   import Icon from "./Icon.svelte";
   import TerminalView from "./TerminalView.svelte";
   import FileManager from "./FileManager.svelte";
-  import { activate, cfg, closeTab, dock, duplicateTab, hostById, moveTab, openFiles, popout, reconnect, saveSoon, tabs, ui } from "./state.svelte";
-  import { openMenu, promptDialog } from "./ui.svelte";
-  import type { Tab } from "./types";
+  import {
+    activate,
+    broadcastGroup,
+    cfg,
+    closeGroup,
+    closeTab,
+    dock,
+    duplicateTab,
+    editGroup,
+    gridGroup,
+    groupById,
+    groups,
+    hostById,
+    leaveGroup,
+    moveTab,
+    moveToGroup,
+    newGroup,
+    openFiles,
+    openTerminal,
+    packGroups,
+    popout,
+    reconnect,
+    saveSoon,
+    tabs,
+    toggleGroup,
+    ui,
+    ungroup,
+  } from "./state.svelte";
+  import { openMenu, promptDialog, type MenuItem } from "./ui.svelte";
+  import type { Tab, TabGroup } from "./types";
 
   const terminals = $derived(tabs.filter((t) => t.kind === "terminal"));
-  const gridTabs = $derived(terminals.filter((t) => !t.poppedOut));
+  const gridGroupInfo = $derived(groupById(ui.gridGroup));
+  const gridTabs = $derived(terminals.filter((t) => !t.poppedOut && (!ui.gridGroup || t.groupId === ui.gridGroup)));
   const cols = $derived(Math.max(1, Math.ceil(Math.sqrt(gridTabs.length))));
   const rows = $derived(Math.max(1, Math.ceil(gridTabs.length / cols)));
   const liveTerms = $derived(terminals.filter((t) => t.status === "open").length);
 
   function isVisible(t: Tab) {
-    if (ui.layout === "grid") return t.kind === "terminal" && !t.poppedOut;
+    if (ui.layout === "grid") return gridTabs.includes(t);
     return t.id === ui.activeTab;
   }
 
@@ -26,8 +54,15 @@
   function tabMenu(e: MouseEvent, t: Tab) {
     const host = hostById(t.hostId);
     openMenu(e, [
-      { label: "Novo terminal neste host", icon: "plus", run: () => duplicateTab(t), disabled: !host },
+      ...(t.kind === "terminal" ? [{ label: "Duplicar aba", icon: "copy", hint: "Ctrl+Shift+D", run: () => duplicateTab(t), disabled: !host }] : []),
+      { label: "Novo terminal neste host", icon: "plus", run: () => host && openTerminal(host), disabled: !host },
       { label: "Arquivos deste host", icon: "folder", run: () => host && openFiles(host, t.status === "open" ? t.connId : ""), disabled: !host },
+      { separator: true },
+      { label: "Novo grupo com esta aba", icon: "folder-plus", run: () => newGroup([t]) },
+      ...groups
+        .filter((g) => g.id !== t.groupId)
+        .map((g): MenuItem => ({ label: `Mover para ${g.name}`, icon: "move", color: g.color, run: () => moveToGroup(t, g) })),
+      ...(t.groupId ? [{ label: "Tirar do grupo", icon: "log-out", run: () => leaveGroup(t) }] : []),
       { separator: true },
       t.poppedOut
         ? { label: "Trazer de volta", icon: "dock", run: () => dock(t) }
@@ -37,6 +72,28 @@
       { separator: true },
       { label: "Fechar", icon: "x", danger: true, run: () => closeTab(t) },
     ]);
+  }
+
+  function groupMenu(e: MouseEvent, g: TabGroup) {
+    const members = tabs.filter((t) => t.groupId === g.id);
+    const terms = members.filter((t) => t.kind === "terminal");
+    openMenu(e, [
+      { label: "Editar nome e cor", icon: "pencil", run: () => editGroup(g) },
+      { label: g.collapsed ? "Expandir" : "Recolher", icon: g.collapsed ? "chevron-down" : "chevron-up", run: () => toggleGroup(g) },
+      { separator: true },
+      { label: "Ver terminais em grade", icon: "grid", run: () => gridGroup(g), disabled: !terms.some((t) => !t.poppedOut) },
+      { label: "Transmitir para o grupo", icon: "radio", run: () => broadcastGroup(g), disabled: !terms.some((t) => t.status === "open") },
+      { label: "Novo terminal no grupo", icon: "plus", run: () => addToGroup(g), disabled: !hostById(members[members.length - 1]?.hostId) },
+      { separator: true },
+      { label: "Desagrupar", icon: "x-circle", run: () => ungroup(g) },
+      { label: "Fechar grupo", icon: "x", danger: true, run: () => closeGroup(g) },
+    ]);
+  }
+
+  /** Duplica a última aba do grupo (o novo terminal entra no grupo, ao lado dela). */
+  function addToGroup(g: TabGroup) {
+    const last = tabs.findLast((t) => t.groupId === g.id);
+    if (last) void duplicateTab(last);
   }
 
   async function rename(t: Tab) {
@@ -68,13 +125,27 @@
         const r = el.getBoundingClientRect();
         return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top - 20 && e.clientY <= r.bottom + 20;
       });
-      if (to >= 0 && to !== from) moveTab(from, to);
+      if (to >= 0 && to !== from) {
+        moveTab(from, to);
+        joinByNeighbors(drag.tab, to);
+      }
     }
+  }
+
+  /** A aba arrastada fica no grupo dos vizinhos: entra se cair dentro de um, sai se cair fora do seu. */
+  function joinByNeighbors(t: Tab, at: number) {
+    const prev = tabs[at - 1]?.groupId;
+    const next = tabs[at + 1]?.groupId;
+    if (t.groupId && (prev === t.groupId || next === t.groupId)) return;
+    const alone = !!t.groupId && !tabs.some((x) => x !== t && x.groupId === t.groupId);
+    if (prev && prev === next) t.groupId = prev;
+    else if (!alone) t.groupId = undefined;
   }
   function onTabUp(e: PointerEvent) {
     if (!drag) return;
     const d = drag;
     drag = null;
+    if (d.moved) packGroups();
     if (d.moved && d.outside && d.tab.kind === "terminal") void popout(d.tab, e.screenX, e.screenY);
   }
 
@@ -86,9 +157,27 @@
     <div class="tabs" role="tablist">
       {#each tabs as t, i (t.id)}
         {@const host = hostById(t.hostId)}
+        {@const g = groupById(t.groupId)}
+        {#if g && tabs[i - 1]?.groupId !== g.id}
+          {@const count = tabs.filter((x) => x.groupId === g.id).length}
+          <button
+            class="group-chip"
+            class:collapsed={g.collapsed}
+            style:--g={g.color}
+            title={g.collapsed ? `${g.name}: ${count} aba(s) recolhida(s). Clique para expandir.` : `${g.name}. Clique para recolher; botão direito para mais opções.`}
+            aria-expanded={!g.collapsed}
+            onclick={() => toggleGroup(g)}
+            oncontextmenu={(e) => groupMenu(e, g)}>
+            <span class="gname">{g.name}</span>
+            {#if g.collapsed}<span class="gcount">{count}</span>{/if}
+          </button>
+        {/if}
+        {#if !g?.collapsed}
         <div
           bind:this={tabEls[i]}
           class="tab"
+          class:grouped={!!g}
+          style:--g={g?.color}
           class:active={t.id === ui.activeTab}
           class:dragging={drag?.tab === t && drag.moved}
           class:popped={t.poppedOut}
@@ -111,14 +200,21 @@
             <Icon name="x" size={13} />
           </button>
         </div>
+        {/if}
       {/each}
     </div>
 
     <div class="tools">
       <div class="segmented" role="group" aria-label="Layout">
         <button class:on={ui.layout === "tabs"} title="Uma aba por vez" onclick={() => (ui.layout = "tabs")}><Icon name="tabs" size={14} /></button>
-        <button class:on={ui.layout === "grid"} title="Todos os terminais lado a lado" onclick={() => (ui.layout = "grid")}><Icon name="grid" size={14} /></button>
+        <button class:on={ui.layout === "grid"} title="Todos os terminais lado a lado" onclick={() => { ui.layout = "grid"; ui.gridGroup = ""; }}><Icon name="grid" size={14} /></button>
       </div>
+      {#if ui.layout === "grid" && gridGroupInfo}
+        <span class="grid-scope" style:--g={gridGroupInfo.color}>
+          <span class="gdot"></span>{gridGroupInfo.name}
+          <button class="icon-btn sm" title="Mostrar todos os terminais" aria-label="Mostrar todos os terminais" onclick={() => (ui.gridGroup = "")}><Icon name="x" size={12} /></button>
+        </span>
+      {/if}
       <button
         class="btn sm"
         class:soft={ui.broadcast}
@@ -260,6 +356,60 @@
   .tab .close { opacity: 0; }
   .tab:hover .close, .tab.active .close { opacity: 1; }
   .swatch { width: 3px; height: 14px; border-radius: 2px; flex: none; }
+
+  /* Grupos: rótulo colorido antes das abas e um fio da mesma cor no topo de cada uma. */
+  .group-chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    max-width: 160px;
+    margin: 0 2px 5px 4px;
+    padding: 0 9px;
+    border: 1px solid color-mix(in srgb, var(--g) 45%, transparent);
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--g) 16%, transparent);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    flex: none;
+  }
+  .group-chip:hover { background: color-mix(in srgb, var(--g) 26%, transparent); }
+  .group-chip .gname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .group-chip .gcount {
+    min-width: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: var(--g);
+    color: #10140d;
+    font-size: 11px;
+    line-height: 16px;
+    text-align: center;
+  }
+  .tab.grouped::before {
+    content: "";
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    top: -1px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--g);
+  }
+  .grid-scope {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 2px 0 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 12px;
+  }
+  .grid-scope .gdot { width: 8px; height: 8px; border-radius: 50%; background: var(--g); }
   .tools { display: flex; align-items: center; gap: 8px; height: 100%; flex: none; }
 
   .broadcast-bar {

@@ -1,8 +1,8 @@
 // Estado da aplicação: configuração salva, abas abertas e as operações sobre elas.
 
 import { api, currentWindow, errText, isTauri, listen, type ConnectArgs } from "./api";
-import { defaultConfig, normalizeConfig, uid } from "./defaults";
-import type { Action, Config, Host, Tab, TabKind } from "./types";
+import { defaultConfig, HOST_COLORS, normalizeConfig, uid } from "./defaults";
+import type { Action, Config, Host, Tab, TabGroup, TabKind } from "./types";
 import { Cancelled, confirmDialog, promptDialog, toast } from "./ui.svelte";
 
 export const cfg = $state<Config>(defaultConfig());
@@ -15,6 +15,8 @@ export const ui = $state({
   activeTab: "",
   lastTerminal: "",
   broadcast: false,
+  /** Na grade, mostra só os terminais deste grupo ("" = todos). */
+  gridGroup: "",
   hostFilter: "",
   editingHost: null as Host | null,
   editingAction: null as Action | null,
@@ -22,6 +24,7 @@ export const ui = $state({
 });
 
 export const tabs = $state<Tab[]>([]);
+export const groups = $state<TabGroup[]>([]);
 
 // ---------- configuração ----------
 
@@ -251,11 +254,14 @@ export function connectedCount(hostId: string) {
 
 // ---------- abas ----------
 
-function addTab(kind: TabKind, host: Host, connId = ""): Tab {
+/** Cria a aba no fim da barra, ou logo depois de `after`. */
+function addTab(kind: TabKind, host: Host, connId = "", after?: Tab): Tab {
   const same = tabs.filter((t) => t.hostId === host.id && t.kind === kind).length;
   const base = host.name || host.host;
-  tabs.push({
-    id: uid("t"),
+  const id = uid("t");
+  const at = after ? tabs.indexOf(after) + 1 : 0;
+  tabs.splice(at > 0 ? at : tabs.length, 0, {
+    id,
     kind,
     hostId: host.id,
     title: kind === "files" ? `${base} · arquivos` : same ? `${base} (${same + 1})` : base,
@@ -266,14 +272,18 @@ function addTab(kind: TabKind, host: Host, connId = ""): Tab {
     poppedOut: false,
     broadcast: true,
     cwd: "",
+    groupId: after?.groupId,
   });
-  const tab = tabs[tabs.length - 1];
+  const tab = tabs.find((t) => t.id === id)!;
   activate(tab);
   ui.view = "sessions";
   return tab;
 }
 
 export function activate(tab: Tab) {
+  const g = groupById(tab.groupId);
+  if (g?.collapsed) g.collapsed = false;
+  if (ui.gridGroup && tab.groupId !== ui.gridGroup) ui.gridGroup = "";
   ui.activeTab = tab.id;
   if (tab.kind === "terminal") ui.lastTerminal = tab.id;
   if (tab.kind === "files" && ui.layout === "grid") ui.layout = "tabs";
@@ -296,10 +306,15 @@ async function attachConn(tab: Tab, host: Host, fresh = false) {
   }
 }
 
-export async function openTerminal(host: Host) {
+export async function openTerminal(host: Host, opts: { after?: Tab; dir?: string; group?: string } = {}) {
   if (!host.host) return;
   if (!isSavedHost(host)) ephemeral.set(host.id, host);
-  const tab = addTab("terminal", host);
+  const tab = addTab("terminal", host, "", opts.after);
+  if (opts.dir) tab.startDir = opts.dir;
+  if (opts.group) {
+    tab.groupId = opts.group;
+    packGroups();
+  }
   await attachConn(tab, host);
 }
 
@@ -320,7 +335,19 @@ export function terminalOpened(tab: Tab, shellId: string) {
   tab.shellId = shellId;
   tab.status = "open";
   const host = hostById(tab.hostId);
-  if (host?.startupCommand?.trim()) setTimeout(() => writeTo(shellId, host.startupCommand.trim() + "\r"), 400);
+  // O cd vem antes do comando inicial: se este pedir senha (sudo -i), o cd não vira a senha.
+  // O espaço no começo deixa o cd fora do histórico (HISTCONTROL=ignorespace, padrão no Ubuntu).
+  const cmds = [tab.startDir ? " cd " + shPath(tab.startDir) : "", host?.startupCommand?.trim() ?? ""].filter(Boolean);
+  tab.startDir = "";
+  if (cmds.length) setTimeout(() => writeTo(shellId, cmds.map((c) => c + "\r").join("")), 400);
+}
+
+/** Caminho seguro para o sh, mantendo o ~ do começo expansível. */
+function shPath(p: string) {
+  const q = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
+  if (p === "~") return "~";
+  if (p.startsWith("~/")) return "~/" + q(p.slice(2));
+  return q(p);
 }
 
 /** Reabre a sessão de uma aba encerrada ou com erro (reconecta se a conexão caiu). */
@@ -346,6 +373,7 @@ function removeTab(tab: Tab) {
   const i = tabs.indexOf(tab);
   if (i < 0) return;
   tabs.splice(i, 1);
+  packGroups();
   if (ui.activeTab === tab.id) {
     const n = tabs[Math.min(i, tabs.length - 1)];
     ui.activeTab = n?.id ?? "";
@@ -367,9 +395,16 @@ export async function closeTab(tab: Tab, ask = true) {
   releaseConn(tab.connId);
 }
 
+/**
+ * Abre outro terminal no mesmo host, logo ao lado, pela mesma conexão (sem nova senha)
+ * e na mesma pasta — quando o shell informa a pasta (veja last_cwd no ssh.rs).
+ */
 export async function duplicateTab(tab: Tab) {
   const host = hostById(tab.hostId);
-  if (host) await openTerminal(host);
+  if (!host) return;
+  let dir = tab.kind === "files" ? tab.cwd : "";
+  if (tab.kind === "terminal" && tab.shellId) dir = (await api.shellCwd(tab.shellId).catch(() => null)) ?? "";
+  await openTerminal(host, { after: tab, dir });
 }
 
 export async function popout(tab: Tab, x?: number, y?: number) {
@@ -386,6 +421,158 @@ export async function popout(tab: Tab, x?: number, y?: number) {
 export function dock(tab: Tab) {
   if (tab.shellId) void api.popoutClose(tab.shellId).catch(() => {});
   tab.poppedOut = false;
+}
+
+// ---------- grupos de abas ----------
+
+export function groupById(id?: string): TabGroup | undefined {
+  return id ? groups.find((g) => g.id === id) : undefined;
+}
+
+/** Junta as abas de cada grupo a partir da posição da primeira e descarta grupos vazios. */
+export function packGroups() {
+  const order: Tab[] = [];
+  const seen = new Set<string>();
+  for (const t of tabs) {
+    if (!t.groupId || !groupById(t.groupId)) {
+      if (t.groupId) t.groupId = undefined;
+      order.push(t);
+    } else if (!seen.has(t.groupId)) {
+      seen.add(t.groupId);
+      order.push(...tabs.filter((x) => x.groupId === t.groupId));
+    }
+  }
+  for (let i = groups.length - 1; i >= 0; i--) if (!seen.has(groups[i].id)) groups.splice(i, 1);
+  if (ui.gridGroup && !seen.has(ui.gridGroup)) ui.gridGroup = "";
+  if (order.some((t, i) => t !== tabs[i])) tabs.splice(0, tabs.length, ...order);
+}
+
+function nextGroupColor() {
+  return HOST_COLORS.find((c) => !groups.some((g) => g.color === c)) ?? HOST_COLORS[groups.length % HOST_COLORS.length];
+}
+
+async function groupDialog(title: string, name: string, color: string, okText: string) {
+  const r = await promptDialog({
+    title,
+    okText,
+    fields: [
+      { key: "name", label: "Nome", value: name },
+      { key: "color", label: "Cor", type: "color", value: color, options: HOST_COLORS },
+    ],
+  });
+  if (!r) return null;
+  return { name: String(r.name ?? "").trim() || name, color: String(r.color || color) };
+}
+
+/** Cria um grupo com as abas dadas (todas vão para junto da primeira). */
+export async function newGroup(members: Tab[], name = "") {
+  const r = await groupDialog("Novo grupo de abas", name || `Grupo ${groups.length + 1}`, nextGroupColor(), "Criar grupo");
+  if (!r) return;
+  const g: TabGroup = { id: uid("g"), name: r.name, color: r.color, collapsed: false };
+  groups.push(g);
+  for (const t of members) t.groupId = g.id;
+  packGroups();
+}
+
+/** Põe a aba no fim do grupo. */
+export function moveToGroup(tab: Tab, g: TabGroup) {
+  const i = tabs.indexOf(tab);
+  if (i < 0) return;
+  const [t] = tabs.splice(i, 1);
+  let last = -1;
+  tabs.forEach((x, j) => x.groupId === g.id && (last = j));
+  t.groupId = g.id;
+  tabs.splice(last + 1 || tabs.length, 0, t);
+  packGroups();
+}
+
+/** Tira a aba do grupo e a deixa logo depois dele. */
+export function leaveGroup(tab: Tab) {
+  const gid = tab.groupId;
+  const i = tabs.indexOf(tab);
+  if (!gid || i < 0) return;
+  const [t] = tabs.splice(i, 1);
+  t.groupId = undefined;
+  let last = -1;
+  tabs.forEach((x, j) => x.groupId === gid && (last = j));
+  tabs.splice(last >= 0 ? last + 1 : i, 0, t);
+  packGroups();
+}
+
+export async function editGroup(g: TabGroup) {
+  const r = await groupDialog("Editar grupo", g.name, g.color, "Salvar");
+  if (r) Object.assign(g, r);
+}
+
+export function toggleGroup(g: TabGroup) {
+  g.collapsed = !g.collapsed;
+  if (!g.collapsed) return;
+  // Recolher esconde as abas: se a ativa estava nele, passa para uma visível.
+  const active = tabs.find((t) => t.id === ui.activeTab);
+  if (active?.groupId === g.id) {
+    const visible = tabs.find((t) => !groupById(t.groupId)?.collapsed);
+    if (visible) {
+      ui.activeTab = visible.id;
+      if (visible.kind === "terminal") ui.lastTerminal = visible.id;
+    }
+  }
+}
+
+export function ungroup(g: TabGroup) {
+  for (const t of tabs) if (t.groupId === g.id) t.groupId = undefined;
+  packGroups();
+}
+
+export async function closeGroup(g: TabGroup) {
+  const members = tabs.filter((t) => t.groupId === g.id);
+  const live = members.filter((t) => t.kind === "terminal" && t.status === "open").length;
+  if (live && cfg.settings.confirmClose) {
+    const ok = await confirmDialog({
+      title: "Fechar grupo",
+      message: `Encerrar ${live === 1 ? "a sessão" : `as ${live} sessões`} do grupo ${g.name}?`,
+      okText: "Fechar grupo",
+      danger: true,
+    });
+    if (!ok) return;
+  }
+  for (const t of members) await closeTab(t, false);
+}
+
+/** Mostra os terminais do grupo lado a lado. */
+export function gridGroup(g: TabGroup) {
+  const first = tabs.find((t) => t.groupId === g.id && t.kind === "terminal");
+  if (!first) return;
+  g.collapsed = false;
+  activate(first);
+  ui.gridGroup = g.id;
+  ui.layout = "grid";
+  ui.view = "sessions";
+}
+
+/** Liga a transmissão só para os terminais do grupo. */
+export function broadcastGroup(g: TabGroup) {
+  for (const t of tabs) if (t.kind === "terminal") t.broadcast = t.groupId === g.id;
+  ui.broadcast = true;
+}
+
+/** Abre um terminal em cada dispositivo, todos num grupo de abas novo. */
+export async function openHostsAsGroup(name: string, hosts: Host[]) {
+  if (!hosts.length) return;
+  const r = await groupDialog("Abrir como grupo de abas", name, nextGroupColor(), "Abrir");
+  if (!r) return;
+  const g: TabGroup = { id: uid("g"), name: r.name, color: r.color, collapsed: false };
+  groups.push(g);
+  // Todas as abas nascem antes de conectar: se a primeira conexão for cancelada,
+  // o grupo não fica vazio (e descartado) antes de as outras entrarem.
+  const made = hosts.filter((h) => h.host).map((h) => {
+    const t = addTab("terminal", h);
+    t.groupId = g.id;
+    return [t, h] as const;
+  });
+  packGroups();
+  if (made.length) activate(made[0][0]);
+  // Conectam em paralelo; as perguntas de senha e de chave entram na fila de diálogos.
+  await Promise.all(made.map(([t, h]) => attachConn(t, h)));
 }
 
 export function moveTab(from: number, to: number) {

@@ -48,6 +48,15 @@
       {#each d.fields ?? [] as f (f.key)}
         {#if f.type === "checkbox"}
           <label class="check"><input type="checkbox" bind:checked={values[f.key]} /> {f.label}</label>
+        {:else if f.type === "color"}
+          <div class="field">
+            <span>{f.label}</span>
+            <div class="colors" role="radiogroup" aria-label={f.label}>
+              {#each f.options ?? [] as c (c)}
+                <button type="button" class="color" class:on={values[f.key] === c} style:background={c} role="radio" aria-checked={values[f.key] === c} aria-label="Cor {c}" onclick={() => (values[f.key] = c)}></button>
+              {/each}
+            </div>
+          </div>
         {:else if f.type === "textarea"}
           <label class="field"><span>{f.label}</span><textarea class="textarea mono" rows="4" bind:value={values[f.key]} placeholder={f.placeholder}></textarea></label>
         {:else if f.type === "password"}
@@ -91,6 +100,7 @@
           }}>
           <Icon name={it.icon ?? "chevron-right"} size={14} />
           <span>{it.label}</span>
+          {#if it.color}<span class="mdot" style:background={it.color}></span>{/if}
           {#if it.hint}<span class="kbd">{it.hint}</span>{/if}
         </button>
       {/if}
@@ -178,4 +188,8 @@
   .toast.error :global(.icon) { color: var(--danger); }
   .toast.ok :global(.icon) { color: var(--accent-2); }
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+  .colors { display: flex; gap: 8px; }
+  .color { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+  .color.on { border-color: var(--text); }
+  .item .mdot { width: 8px; height: 8px; border-radius: 50%; flex: none; margin-left: auto; }
 </style>

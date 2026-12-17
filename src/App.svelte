@@ -13,7 +13,7 @@
   import logo from "./assets/logo.png";
   import { TERMS_VERSION, newHost } from "./lib/defaults";
   import { wireFlowEvents } from "./lib/flowstate.svelte";
-  import { activate, applyTheme, cfg, closeTab, loadConfig, tabs, ui, wireBackendEvents } from "./lib/state.svelte";
+  import { activate, applyTheme, cfg, closeTab, duplicateTab, loadConfig, tabs, ui, wireBackendEvents } from "./lib/state.svelte";
 
   let showTerms = $state(false);
   const mustAccept = $derived(ui.loaded && cfg.terms?.version !== TERMS_VERSION);
@@ -40,7 +40,7 @@
 
   function keys(e: KeyboardEvent) {
     if (!e.ctrlKey) return;
-    // Ctrl+Tab / Ctrl+Shift+Tab trocam de aba; Ctrl+Shift+W fecha.
+    // Ctrl+Tab / Ctrl+Shift+Tab trocam de aba; Ctrl+Shift+W fecha; Ctrl+Shift+D duplica.
     if (e.key === "Tab" && tabs.length) {
       e.preventDefault();
       const i = tabs.findIndex((t) => t.id === ui.activeTab);
@@ -52,6 +52,12 @@
       if (t) {
         e.preventDefault();
         void closeTab(t);
+      }
+    } else if (e.shiftKey && e.key.toLowerCase() === "d") {
+      const t = tabs.find((x) => x.id === ui.activeTab);
+      if (t?.kind === "terminal") {
+        e.preventDefault();
+        void duplicateTab(t);
       }
     } else if (e.shiftKey && e.key.toLowerCase() === "n") {
       e.preventDefault();

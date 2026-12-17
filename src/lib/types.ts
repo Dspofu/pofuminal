@@ -123,6 +123,18 @@ export interface Tab {
   broadcast: boolean;
   /** Pasta atual (aba de arquivos). */
   cwd: string;
+  /** Pasta em que o terminal deve começar (aba duplicada); usada uma vez ao abrir. */
+  startDir?: string;
+  /** Grupo de abas a que pertence, se algum. */
+  groupId?: string;
+}
+
+/** Grupo de abas: as abas dele ficam juntas na barra, sob um rótulo colorido. */
+export interface TabGroup {
+  id: string;
+  name: string;
+  color: string;
+  collapsed: boolean;
 }
 
 export interface SftpEntry {

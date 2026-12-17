@@ -133,6 +133,8 @@ async function handle(cmd: string, a: Record<string, any>): Promise<unknown> {
       if (s.history) s.sink.onData(enc.encode(s.history));
       return true;
     }
+    case "shell_cwd":
+      return shells.get(a.shellId)?.cwd ?? null;
     case "shell_write": {
       const s = shells.get(a.shellId);
       if (!s) throw "Terminal encerrado";
@@ -147,7 +149,7 @@ async function handle(cmd: string, a: Record<string, any>): Promise<unknown> {
             emit("shell-exit", { shellId: a.shellId, connId: s.conn, code: 0 });
             return;
           }
-          if (line.startsWith("cd ")) s.cwd = line.slice(3).replace("~", "/home/pofu").replace(/^'|'$/g, "");
+          if (line.startsWith("cd ")) s.cwd = line.slice(3).replace("~", "/home/pofu").replace(/'/g, "");
           else if (line) out(a.shellId, (FAKE[line] ?? `${line.split(" ")[0]}: comando simulado`).replace(/\n/g, "\r\n") + "\r\n");
           out(a.shellId, prompt(s, c.user, c.host));
         } else if (ch === "\x7f") {

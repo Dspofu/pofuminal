@@ -1,11 +1,17 @@
-# Compila o instalador do Windows quando uma tag v* é enviada
-# e o anexa a um rascunho de release no GitHub.
+# Publica o release quando uma tag vX.Y.Z sobe para o repositório: compila o
+# instalador do Windows e o anexa a um release já público, com as notas geradas
+# pelo GitHub a partir dos commits.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  # Permite republicar o instalador de uma tag que já existe, sem criar outra.
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag já existente a publicar (ex.: v0.1.0)"
+        required: true
 
 permissions:
   contents: write
@@ -13,8 +19,30 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      # A tag é só um rótulo: quem nomeia o instalador e grava a versão no executável
+      # é o "version" do tauri.conf.json. Uma tag criada antes de subir a versão
+      # publicaria um release vX.Y.Z com o instalador da versão anterior, sem erro
+      # nenhum no caminho. Falha aqui, antes de gastar o build.
+      - name: Conferir se a tag bate com a versão
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${TAG#v}"
+          conf="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          pkg="$(node -p "require('./package.json').version")"
+          cargo="$(tr -d '\r' < src-tauri/Cargo.toml | sed -n 's/^version = "\(.*\)"$/\1/p' | head -1)"
+          echo "tag: $TAG · tauri.conf.json: $conf · package.json: $pkg · Cargo.toml: $cargo"
+          if [ "$tag" != "$conf" ] || [ "$tag" != "$pkg" ] || [ "$tag" != "$cargo" ]; then
+            echo "::error::A tag $TAG não bate com a versão do projeto. Suba a versão no tauri.conf.json, package.json e Cargo.toml, faça o commit e recrie a tag."
+            exit 1
+          fi
 
       - uses: actions/setup-node@v7
         with:
@@ -36,12 +64,14 @@ jobs:
           cd src-tauri
           cargo test --locked
 
+      # Cria o release (ou reaproveita o da tag) e anexa o instalador, já publicado.
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-          releaseName: Pofuminal ${{ github.ref_name }}
-          releaseBody: Veja o CHANGELOG.md para o que mudou. Baixe o arquivo terminado em -setup.exe.
-          releaseDraft: true
+          tagName: ${{ env.TAG }}
+          releaseName: Pofuminal ${{ env.TAG }}
+          releaseBody: Baixe o arquivo terminado em -setup.exe. O que mudou está no CHANGELOG.md e na lista abaixo.
+          generateReleaseNotes: true
+          releaseDraft: false
           prerelease: false

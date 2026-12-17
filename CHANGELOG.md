@@ -2,7 +2,19 @@
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
-## [0.1.0] — não lançada
+## [Não lançado]
+
+### Adicionado
+
+- **Duplicar aba** (botão direito na aba ou Ctrl+Shift+D): abre outro terminal no mesmo dispositivo, logo ao lado, pela mesma conexão (sem pedir senha de novo) e na mesma pasta, quando o shell informa a pasta (bash do Ubuntu/Debian/Fedora, zsh, fish).
+- **Grupos de abas**: junte abas sob um rótulo com nome e cor, recolha e expanda o grupo, veja só os terminais dele em grade, transmita só para ele ou feche tudo de uma vez. Um grupo de dispositivos da barra lateral abre inteiro como grupo de abas.
+
+### Alterado
+
+- O release no GitHub agora é publicado direto, com as notas geradas a partir dos commits (antes ficava como rascunho), e a publicação falha cedo se a tag não bater com a versão do projeto.
+- Workflows usam `actions/checkout` e `actions/setup-node` na v7 (a v4 rodava no Node.js 20, em descontinuação).
+
+## [0.1.0] — 2026-12-16
 
 Primeira versão.
 

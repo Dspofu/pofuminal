@@ -3,7 +3,7 @@
   import logo from "../assets/logo.png";
   import { api } from "./api";
   import { APP_VERSION, newHost, uid } from "./defaults";
-  import { cfg, connectedCount, openFiles, openTerminal, saveSoon, tabs, ui } from "./state.svelte";
+  import { cfg, connectedCount, openFiles, openHostsAsGroup, openTerminal, saveSoon, tabs, ui } from "./state.svelte";
   import { confirmDialog, openMenu, toast } from "./ui.svelte";
   import type { Host } from "./types";
 
@@ -59,6 +59,12 @@
     const copy = { ...$state.snapshot(h), id: uid("h"), name: `${h.name || h.host} (cópia)` };
     cfg.hosts.push(copy);
     saveSoon();
+  }
+
+  function groupMenu(e: MouseEvent, name: string, list: Host[]) {
+    openMenu(e, [
+      { label: "Abrir todos como grupo de abas", icon: "tabs", run: () => openHostsAsGroup(name, list) },
+    ]);
   }
 
   function hostMenu(e: MouseEvent, h: Host) {
@@ -119,7 +125,14 @@
       </div>
     {/if}
     {#each groups as [group, list] (group)}
-      <div class="label group">{group}</div>
+      <div class="label group" role="presentation" oncontextmenu={(e) => groupMenu(e, group, list)}>
+        <span>{group}</span>
+        {#if list.length > 1}
+          <button class="icon-btn sm open-all" title="Abrir um terminal em cada um, num grupo de abas" aria-label="Abrir todos de {group} num grupo de abas" onclick={() => openHostsAsGroup(group, list)}>
+            <Icon name="tabs" size={13} />
+          </button>
+        {/if}
+      </div>
       {#each list as h (h.id)}
         {@const n = connectedCount(h.id)}
         <div
@@ -209,7 +222,9 @@
   .quick input::placeholder, .search input::placeholder { color: var(--muted-2); }
 
   .hosts { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 10px 10px; }
-  .group { padding: 12px 10px 6px; }
+  .group { display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 6px 4px 0 10px; }
+  .group .open-all { opacity: 0; }
+  .group:hover .open-all, .group .open-all:focus-visible { opacity: 1; }
   .hint { padding: 14px 12px; color: var(--muted-2); font-size: 12px; line-height: 1.6; }
   .host {
     display: flex;

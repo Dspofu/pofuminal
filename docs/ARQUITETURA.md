@@ -75,4 +75,4 @@ Para testar sem um servidor de verdade, `npm run dev` + navegador usa o backend 
 1. Atualize a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`, e o `CHANGELOG.md`.
 2. Se os termos mudaram, aumente `TERMS_VERSION` em `src/lib/defaults.ts` e a versão/data no topo de `TERMOS_DE_USO.md`: todo mundo verá os termos de novo.
 3. `npm run dist` gera `src-tauri/target/release/bundle/nsis/Pofuminal_<versão>_x64-setup.exe`. O texto da tela de licença do instalador (`installer/termos-e-licenca.txt`) é gerado automaticamente a partir de `TERMOS_DE_USO.md`.
-4. Ou crie uma tag `v<versão>` e envie para o GitHub: o workflow `.github/workflows/release.yml` compila e anexa o instalador a um rascunho de release.
+4. Ou crie uma tag `v<versão>` e envie para o GitHub: o workflow `.github/workflows/release.yml` confere se a tag bate com a versão, compila e publica o release com o instalador. Para refazer o instalador de uma tag que já existe, rode o workflow “Release” pela aba Actions informando a tag.

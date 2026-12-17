@@ -3,8 +3,10 @@
 export interface Field {
   key: string;
   label: string;
-  type?: "text" | "password" | "checkbox" | "textarea" | "number";
+  type?: "text" | "password" | "checkbox" | "textarea" | "number" | "color";
   value?: string | number | boolean;
+  /** Cores oferecidas no campo do tipo "color". */
+  options?: string[];
   placeholder?: string;
   hint?: string;
 }
@@ -67,6 +69,8 @@ export interface MenuItem {
   disabled?: boolean;
   separator?: boolean;
   hint?: string;
+  /** Mostra uma bolinha desta cor ao lado do ícone (ex.: a cor do grupo). */
+  color?: string;
   run?: () => void;
 }
 export const menu = $state<{ open: boolean; x: number; y: number; items: MenuItem[] }>({ open: false, x: 0, y: 0, items: [] });

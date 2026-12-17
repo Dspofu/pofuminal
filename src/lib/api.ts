@@ -98,6 +98,8 @@ export const api = {
     return invoke<boolean>("shell_attach", { shellId, onData: await channel(onData) });
   },
   shellWrite: (shellId: string, data: string) => invoke<void>("shell_write", { shellId, data }),
+  /** Pasta atual do terminal, se o shell a anuncia; senão null. */
+  shellCwd: (shellId: string) => invoke<string | null>("shell_cwd", { shellId }),
   shellResize: (shellId: string, cols: number, rows: number) => invoke<void>("shell_resize", { shellId, cols, rows }),
   shellClose: (shellId: string) => invoke<void>("shell_close", { shellId }),
 

@@ -361,6 +361,74 @@ impl Shell {
         let _ = self.writer.eof().await;
         let _ = self.writer.close().await;
     }
+
+    /// Pasta em que o shell está, se ele a anunciou na saída (veja `last_cwd`).
+    pub fn cwd(&self) -> Option<String> {
+        last_cwd(&self.out.lock().unwrap().history)
+    }
+}
+
+/// Última pasta que o shell anunciou na saída. O SSH não informa a pasta do outro
+/// lado, mas muitos shells a publicam a cada prompt:
+/// - OSC 7 (`ESC ] 7 ; file://host/caminho`), usado pelo zsh, fish e VTE;
+/// - o título da janela no formato `usuário@host: pasta` (OSC 0 ou 2), padrão do
+///   bash no Debian/Ubuntu (`: ~/x`) e no Fedora/RHEL (`:~/x`) e do oh-my-zsh.
+///
+/// A pasta pode vir com `~` (só no título). Sem nenhum anúncio, devolve `None`.
+pub fn last_cwd(buf: &[u8]) -> Option<String> {
+    let mut found = None;
+    let mut i = 0;
+    while let Some(p) = buf[i..].windows(2).position(|w| w == b"\x1b]") {
+        let start = i + p + 2;
+        // Termina em BEL ou em ESC \ (ST).
+        let Some(len) = buf[start..].iter().position(|&b| b == 0x07 || b == 0x1b) else { break };
+        if let Some(dir) = osc_dir(&buf[start..start + len]) {
+            found = Some(dir);
+        }
+        i = start + len;
+    }
+    found
+}
+
+fn osc_dir(body: &[u8]) -> Option<String> {
+    let body = String::from_utf8_lossy(body);
+    let (code, text) = body.split_once(';')?;
+    let dir = match code {
+        "7" => {
+            let rest = text.strip_prefix("file://")?;
+            percent_decode(&rest[rest.find('/')?..])
+        }
+        "0" | "2" => {
+            let (who, dir) = text.split_once(':')?;
+            if !who.contains('@') || who.contains(char::is_whitespace) {
+                return None;
+            }
+            dir.trim_start().to_string()
+        }
+        _ => return None,
+    };
+    // Recusa pastas abreviadas pelo PROMPT_DIRTRIM (`~/.../x`): o cd erraria o destino.
+    let ok = (dir.starts_with('/') || dir == "~" || dir.starts_with("~/")) && !dir.contains("/.../") && !dir.contains(['\r', '\n']);
+    ok.then_some(dir)
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            let hex = b.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok());
+            if let Some(v) = hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Abre um shell com PTY. `on_exit` roda quando o canal termina (com o código de saída, se houver).
@@ -434,4 +502,28 @@ pub fn forget_host(known_hosts: &Path, host: &str, port: u16) -> Result<usize, S
     }
     std::fs::write(known_hosts, out).map_err(err)?;
     Ok(removed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::last_cwd;
+
+    #[test]
+    fn cwd_from_osc7_and_title() {
+        // OSC 7 com ST e caminho codificado.
+        assert_eq!(last_cwd(b"\x1b]7;file://srv/var/log/meu%20app\x1b\\$ ").as_deref(), Some("/var/log/meu app"));
+        // Título do bash no Ubuntu e no Fedora; vale o último anúncio.
+        let ubuntu = b"\x1b]0;pofu@srv: ~\x07$ cd /etc\r\n\x1b]0;pofu@srv: /etc\x07$ ";
+        assert_eq!(last_cwd(ubuntu).as_deref(), Some("/etc"));
+        assert_eq!(last_cwd(b"\x1b]0;root@srv:~/x y\x07").as_deref(), Some("~/x y"));
+        // Títulos que não são pasta não apagam a última pasta conhecida.
+        assert_eq!(last_cwd(b"\x1b]0;a@b: /srv\x07\x1b]2;vim notas.txt\x07").as_deref(), Some("/srv"));
+        // Git Bash (sem usuário@), pasta abreviada, OSC cortado e nada anunciado.
+        assert_eq!(last_cwd(b"\x1b]0;MINGW64:/c/Users\x07"), None);
+        assert_eq!(last_cwd(b"\x1b]0;a@b: ~/.../x\x07"), None);
+        assert_eq!(last_cwd(b"\x1b]7;file://srv/tmp"), None);
+        assert_eq!(last_cwd(b"sem escape nenhum"), None);
+        // %% inválido e UTF-8 passam inteiros.
+        assert_eq!(last_cwd("\x1b]7;file://h/ação/100%\x07".as_bytes()).as_deref(), Some("/ação/100%"));
+    }
 }

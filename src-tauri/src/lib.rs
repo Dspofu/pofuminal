@@ -222,6 +222,12 @@ fn shell_attach(state: S, shell_id: String, on_data: Channel<InvokeResponseBody>
     Ok(!shell.closed.load(Ordering::SeqCst))
 }
 
+/// Pasta atual do terminal, quando o shell a anuncia (OSC 7 ou título usuário@host: pasta).
+#[tauri::command]
+fn shell_cwd(state: S, shell_id: String) -> Result<Option<String>, String> {
+    Ok(state.shell(&shell_id)?.cwd())
+}
+
 #[tauri::command]
 async fn shell_write(state: S<'_>, shell_id: String, data: String) -> Result<(), String> {
     state.shell(&shell_id)?.write(data.as_bytes()).await
@@ -535,6 +541,7 @@ pub fn run() {
             ssh_disconnect,
             shell_open,
             shell_attach,
+            shell_cwd,
             shell_write,
             shell_resize,
             shell_close,

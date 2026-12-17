@@ -19,7 +19,8 @@
 
 ## O que ele faz
 
-- **Vários dispositivos, vários terminais.** Cada dispositivo cadastrado abre quantos terminais você quiser, em abas ou em grade. Reconectar, duplicar e fechar ficam a um clique (ou no menu do botão direito da aba).
+- **Vários dispositivos, vários terminais.** Cada dispositivo cadastrado abre quantos terminais você quiser, em abas ou em grade. Reconectar, duplicar e fechar ficam a um clique (ou no menu do botão direito da aba). Duplicar abre o novo terminal ao lado, sem pedir senha de novo e na mesma pasta.
+- **Grupos de abas.** Junte abas num grupo com nome e cor (botão direito na aba), recolha o grupo para liberar a barra, veja só os terminais dele em grade ou transmita só para eles. Um grupo de dispositivos da barra lateral abre inteiro como grupo de abas.
 - **Terminais destacáveis.** Arraste uma aba para fora da janela (ou use “Destacar em janela” no menu da aba) e o terminal vira uma janela própria, que você move para outro monitor. A sessão continua a mesma: nada é perdido e dá para devolvê-lo à janela principal.
 - **Transmissão.** Ligue “Transmitir”, marque os terminais e o que você digitar vai para todos de uma vez.
 - **Ações prontas.** Painel lateral com botões para desligar, reiniciar, ver memória, disco, processos, portas, instalar e remover pacotes (detecta apt, dnf, yum, pacman, apk e zypper), serviços do systemd, Docker e mais. Você cria as suas, com campos perguntados na hora (`{{servico}}`, `{{pacote}}`…) e confirmação para as perigosas.
@@ -47,6 +48,7 @@ Na primeira vez que abrir, o Pofuminal mostra os [Termos de Uso](TERMOS_DE_USO.m
 | --- | --- | --- |
 | Ctrl+Tab / Ctrl+Shift+Tab | geral | próxima / anterior aba |
 | Ctrl+Shift+W | geral | fecha a aba |
+| Ctrl+Shift+D | geral | duplica o terminal (ao lado, na mesma pasta) |
 | Ctrl+Shift+N | geral | novo dispositivo |
 | Ctrl+C com texto selecionado, Ctrl+Shift+C | terminal | copia |
 | Ctrl+V, botão direito | terminal | cola |
